@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import android.webkit.WebResourceRequest
 import android.webkit.WebViewClient
 import android.widget.*
 import java.io.BufferedReader
@@ -53,11 +54,25 @@ class MainActivity : Activity() {
         root.addView(webUrl)
         root.addView(Button(this).apply { text = "Open SDR"; setOnClickListener { openSdr() } })
         webView = WebView(this).apply {
-            settings.javaScriptEnabled = false
-            settings.domStorageEnabled = false
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
+            settings.allowUniversalAccessFromFileURLs = false
+            settings.allowFileAccessFromFileURLs = false
             settings.allowFileAccess = false
             settings.allowContentAccess = false
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val target = request?.url ?: return true
+                    if (target.scheme != "https") {
+                        status.text = "Blocked non-HTTPS navigation"
+                        return true
+                    }
+                    return false
+                }
+            }
             webChromeClient = WebChromeClient()
         }
         root.addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
