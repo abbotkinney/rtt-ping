@@ -1,5 +1,7 @@
 """Temporary session API: public links are read-only; owner token can publish/revoke."""
+import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException
@@ -43,7 +45,9 @@ def new_session(body: CreateRequest):
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     viewer = result.pop("view_token")
-    result["view_url"] = f"/v1/sessions/{result['id']}/events?token={viewer}" if viewer else None
+    path = f"/v1/sessions/{result['id']}/events?token={viewer}" if viewer else None
+    base = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
+    result["view_url"] = f"{base}{path}" if path and base else path
     result["access_model"] = "public read-only; owner publish/revoke" if viewer else "private owner-only"
     return result
 
@@ -61,12 +65,19 @@ async def publish_event(session_id, body: EventRequest, authorization: str = Hea
 
 @app.get("/v1/sessions/{session_id}/events")
 async def events(session_id, token: str = "", authorization: str = Header(default="")):
-    record = authorize(session_id, token or _bearer(authorization))
+    credential = token or _bearer(authorization)
+    record = authorize(session_id, credential)
     if not record:
         raise HTTPException(403, "invalid, expired, or revoked session token")
     async def stream():
         async for event in hub.subscribe(session_id):
-            yield "data: " + json.dumps(event, separators=(",", ":")) + "\n\n"
+            # Re-check on each heartbeat so expiration and revocation terminate open streams.
+            if not authorize(session_id, credential):
+                return
+            if event is None:
+                yield ": keep-alive\n\n"
+            else:
+                yield "data: " + json.dumps(event, separators=(",", ":")) + "\n\n"
     return StreamingResponse(stream(), media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
