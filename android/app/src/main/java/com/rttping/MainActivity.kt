@@ -95,6 +95,7 @@ class MainActivity : Activity() {
         root.addView(Button(this).apply { text = "Capture 5-second IQ"; setOnClickListener { captureSelectedIq() } })
         iqCaptureResult = TextView(this).apply { text = "IQ captures will be saved in app-private storage."; setTextIsSelectable(true) }
         root.addView(iqCaptureResult)
+        root.addView(Button(this).apply { text = "Inspect selected SDR"; setOnClickListener { inspectSelectedEndpoint() } })
         root.addView(Button(this).apply { text = "Open selected URL (if it has a web UI)"; setOnClickListener { openSelectedEndpoint() } })
         gatewayUrl = EditText(this).apply { hint = "Session gateway URL (HTTPS)"; isSingleLine = true }
         root.addView(gatewayUrl)
@@ -297,6 +298,48 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) {
                 runOnUiThread { status.text = "Registry connection failed: ${e.message}" }
+            }
+        }
+    }
+
+    private fun inspectSelectedEndpoint() {
+        val base = endpointUrls.getOrNull(endpointPicker.selectedItemPosition)?.trim()?.trimEnd('/')
+        val token = agentTokenInput.text.toString()
+        val uri = android.net.Uri.parse(base ?: "")
+        if (uri.scheme != "https" || uri.host.isNullOrBlank()) {
+            status.text = "Select a valid HTTPS SDR agent endpoint"
+            return
+        }
+        if (token.isBlank()) {
+            status.text = "Enter the selected site's SDR agent token"
+            return
+        }
+        status.text = "Inspecting remote SDR capabilities and status…"
+        thread {
+            try {
+                fun getJson(path: String): JSONObject {
+                    val connection = (URL("$base$path").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8000
+                        readTimeout = 8000
+                        setRequestProperty("Authorization", "Bearer $token")
+                        setRequestProperty("Accept", "application/json")
+                    }
+                    val code = connection.responseCode
+                    val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                        ?.bufferedReader()?.use { it.readText() } ?: "{}"
+                    connection.disconnect()
+                    if (code !in 200..299) throw IllegalStateException("HTTP $code: $body")
+                    return JSONObject(body)
+                }
+                val caps = getJson("/v1/radio/capabilities")
+                val site = getJson("/v1/radio/status")
+                runOnUiThread {
+                    status.text = "SDR site inspected"
+                    iqCaptureResult.text = "CAPABILITIES\n$caps\n\nSITE STATUS\n$site"
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "SDR inspection failed: ${e.message}" }
             }
         }
     }
