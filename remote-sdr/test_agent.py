@@ -52,7 +52,7 @@ def test_ping_invokes_fixed_rf_engine_command(monkeypatch, tmp_path):
     class FakeProcess:
         returncode = 0
         async def communicate(self):
-            return b'{"returned":true,"rtt_ms":12.5,"sf":8}\\n', b""
+            return b'{"returned":true,"rtt_ms":12.5,"sf":8}', b""
 
     async def fake_exec(*args, **kwargs):
         assert args[0] == agent.sys.executable
