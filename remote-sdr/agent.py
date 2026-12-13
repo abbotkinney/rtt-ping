@@ -42,6 +42,10 @@ def config() -> dict:
     except ValueError:
         sample_rate, node_id, tx_gain = 0, 0, 0
     rtl = os.environ.get("RTTPING_RTL", "")
+    try:
+        rx_gain = int(os.environ.get("RTTPING_RX_GAIN", "30"))
+    except ValueError:
+        rx_gain = 30
     key_file = os.environ.get("RTTPING_KEY_FILE", "")
     allow_tx = (
         os.environ.get("RTTPING_ALLOW_TX", "").lower() == "true"
@@ -59,6 +63,7 @@ def config() -> dict:
         "registry_endpoint_id": os.environ.get("RTTPING_REGISTRY_ENDPOINT_ID", ""),
         "token": os.environ.get("RTTPING_AGENT_TOKEN", ""),
         "rtl": rtl,
+        "rx_gain": rx_gain,
         "freq_hz": freq_hz,
         "sample_rate": sample_rate,
         "node_id": node_id,
@@ -238,7 +243,7 @@ async def stream_iq_session(session_id: str, authorization: str | None = Header(
                 (0x02, cfg["sample_rate"]),
                 (0x01, int(cfg["freq_hz"])),
                 (0x03, 1),
-                (0x04, int(cfg["tx_gain"] * 10)),
+                (0x04, int(cfg["rx_gain"] * 10)),
                 (0x08, 0),
             )
             for command, value in commands:
