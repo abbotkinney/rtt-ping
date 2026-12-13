@@ -8,7 +8,7 @@ RTT Ping is a modular RF chirp ping/pong project. The canonical repository separ
 - **rf-engine/** — original chirp PHY, authenticated RF framing, replay protection, RTL-TCP receive capture, HackRF transmit path and sample-timeline RTT logic.
 - **ephemeral-links/** — expiring public/private session tokens, owner-only event publishing/revocation and SSE fan-out.
 - **protocol/** — RF frame, temporary session API and remote SDR endpoint contract.
-- **remote-sdr/** — authenticated multi-site SDR registry for local, internet and WireGuard-routed digital SDR endpoints.
+- **remote-sdr/** — authenticated multi-site registry, per-site chirp-ping agent, responder systemd unit and site configuration template.
 - **docs/** — architecture and security boundaries.
 - **.github/workflows/** — Android build and Python test workflows.
 
@@ -30,7 +30,7 @@ The app accepts an HTTPS SDR site URL, can connect to a paired Bluetooth SPP bri
 
 ## Remote SDR registry
 
-See [remote-sdr/README.md](remote-sdr/README.md) and [protocol/remote_sdr_api.md](protocol/remote_sdr_api.md). The registry exposes an authenticated endpoint registration/heartbeat API and a public metadata catalog. WireGuard-routed sites can be listed by their HTTPS overlay address, provided the Android client has the corresponding WireGuard route and trusts the site certificate. The registry does not proxy IQ or execute RF commands. Run its tests with `cd remote-sdr && pip install -r requirements.txt && pytest -q`.
+See [remote-sdr/README.md](remote-sdr/README.md) and [protocol/remote_sdr_api.md](protocol/remote_sdr_api.md). The registry exposes authenticated endpoint registration, catalog and heartbeat APIs. The site agent exposes authenticated capabilities/status and bounded chirp-ping execution. WireGuard-routed sites can be listed by their HTTPS overlay address, provided the Android client has the corresponding WireGuard route and trusts the site certificate. The registry does not proxy IQ or execute RF commands. Run its tests with `cd remote-sdr && pip install -r requirements.txt && pytest -q`.
 
 ## Temporary session service
 
@@ -45,6 +45,6 @@ The default frequency in the original script is a software setting, not authoriz
 
 ## Current implementation status
 
-Implemented in source: Android controller scaffold, paired-device SPP control, HTTPS-only SDR WebView, temporary token service, read-only public sessions, owner-authenticated publish/revoke, SSE fan-out, protocol documentation and CI workflows.
+Implemented in source: Android controller scaffold, paired-device SPP control, HTTPS-only SDR WebView, authenticated remote SDR catalog discovery, Android remote RF PING client, registry and site-agent APIs, operator-gated RF transmit, responder service unit, temporary token service, owner-authenticated session publish/revoke, SSE fan-out, protocol documentation and CI workflows.
 
 Not yet complete: remote IQ streaming/control, registry persistence, on-device Python runtime/daemon supervision, direct USB SDR support, actual RF tests through remote endpoints, internet deployment, persistent distributed event streaming, rate limiting, end-to-end hardware tests and a signed release APK. CI workflows must run successfully before treating the build as verified.
