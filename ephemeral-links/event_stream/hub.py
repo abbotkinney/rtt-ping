@@ -17,7 +17,10 @@ class EventHub:
         self._subscribers[session_id].add(queue)
         try:
             while True:
-                yield await queue.get()
+                try:
+                    yield await asyncio.wait_for(queue.get(), timeout=15)
+                except asyncio.TimeoutError:
+                    yield None
         finally:
             self._subscribers[session_id].discard(queue)
             if not self._subscribers[session_id]:
