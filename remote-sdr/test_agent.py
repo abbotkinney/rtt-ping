@@ -61,6 +61,7 @@ def test_ping_invokes_fixed_rf_engine_command(monkeypatch, tmp_path):
         assert "--freq" in args and "903900000" in args
         assert "--sf" in args and "8" in args
         assert "--count" in args and "1" in args
+        assert "--state" in args and "/var/lib/rtt-ping/agent-state.json" in args
         return FakeProcess()
 
     monkeypatch.setattr(agent.asyncio, "create_subprocess_exec", fake_exec)
