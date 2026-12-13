@@ -51,7 +51,7 @@ application authentication, IQ transport, or RF protocol semantics.
 - `GET /v1/endpoints/{id}` — one endpoint.
 - `POST /v1/endpoints` — register endpoint (registry bearer token).
 - `PUT /v1/endpoints/{id}/heartbeat` — update health (registry bearer token).
-- `DELETE /v1/endpoints/{id}` — remove endpoint (registry bearer token).
+- `DELETE /v1/endpoints/{id}` — remove endpoint (registry bearer token).\n\nSite-agent API (separate per-site bearer token): `GET /v1/radio/capabilities`, `GET /v1/radio/status`, and `POST /v1/radio/tests/ping`.
 
 A heartbeat older than `RTTPING_STALE_AFTER_S` (default 45 seconds) is
 reported as offline. This initial registry is in-memory: restart loses entries.
