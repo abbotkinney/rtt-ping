@@ -1,0 +1,16 @@
+name: RF engine tests
+on:
+  push:
+    paths: ["rf-engine/**", ".github/workflows/rf-tests.yml"]
+  pull_request:
+    paths: ["rf-engine/**", ".github/workflows/rf-tests.yml"]
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r rf-engine/requirements.txt pytest
+      - run: PYTHONPATH=rf-engine pytest -q rf-engine/tests
