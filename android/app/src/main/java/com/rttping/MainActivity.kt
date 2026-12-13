@@ -3,6 +3,8 @@ package com.rttping
 import android.Manifest
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter
+import android.app.AlertDialog
+import android.hardware.usb.UsbDevice
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
 import android.content.pm.PackageManager
@@ -37,9 +39,13 @@ class MainActivity : Activity() {
     private lateinit var visibilityPicker: Spinner
     private lateinit var ttlInput: EditText
     private var devices: List<BluetoothDevice> = emptyList()
+    private lateinit var usbRadioManager: UsbRadioManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        usbRadioManager = UsbRadioManager(this) { device, granted ->
+            status.text = if (granted) "USB permission granted: ${device.productName ?: "USB device"}" else "USB permission denied: ${device.productName ?: "USB device"}"
+        }
         buildUi()
         requestBluetoothPermissionIfNeeded()
     }
@@ -48,6 +54,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(16, 16, 16, 16) }
         status = TextView(this).apply { text = "RF link: disconnected"; textSize = 16f }
         root.addView(status)
+        root.addView(Button(this).apply { text = "Scan USB radios"; setOnClickListener { scanUsbRadios() } })
         devicePicker = Spinner(this)
         root.addView(devicePicker)
         val row = LinearLayout(this)
@@ -183,6 +190,31 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun scanUsbRadios() {
+        val usbDevices = usbRadioManager.devices()
+        if (usbDevices.isEmpty()) {
+            status.text = "No USB devices detected. Connect an SDR with a USB-OTG adapter."
+            return
+        }
+        val labels = usbDevices.map { d ->
+            "${d.productName ?: "USB device"} — VID ${d.vendorId.toString(16)} / PID ${d.productId.toString(16)}" +
+                if (usbRadioManager.hasPermission(d)) " (permission granted)" else " (permission needed)"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("USB devices")
+            .setItems(labels) { _, which ->
+                val device = usbDevices[which]
+                if (usbRadioManager.hasPermission(device)) {
+                    status.text = "USB permission already granted: ${device.productName ?: "USB device"}. RF driver is the next integration layer."
+                } else {
+                    usbRadioManager.requestPermission(device)
+                    status.text = "Requesting Android USB permission for ${device.productName ?: "USB device"}…"
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
     private fun openSdr() {
         val raw = webUrl.text.toString().trim()
         val uri = android.net.Uri.parse(raw)
@@ -193,6 +225,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         try { socket?.close() } catch (_: Exception) {}
         webView.destroy()
+        usbRadioManager.close()
         super.onDestroy()
     }
 }
