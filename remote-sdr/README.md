@@ -35,14 +35,22 @@ export RTTPING_AGENT_TOKEN="$(python -c 'import secrets; print(secrets.token_url
 export RTTPING_RTL="127.0.0.1:1234"
 export RTTPING_FREQ_HZ="903900000"
 export RTTPING_SAMPLE_RATE="250000"
+export RTTPING_RX_GAIN="30"
 export RTTPING_NODE_ID="2"
 export RTTPING_KEY_FILE="/etc/rtt-ping/site.key"
+# Optional: configure automatic 15-second registry heartbeats after registering this site.
+export RTTPING_REGISTRY_URL="https://registry.example.net"
+export RTTPING_REGISTRY_TOKEN="same-registry-admin-token"
+export RTTPING_REGISTRY_ENDPOINT_ID="id-returned-by-registration"
 uvicorn agent:app --app-dir remote-sdr --host 127.0.0.1 --port 9443
 ```
 
 Put the agent behind TLS and a firewall. The agent runs the existing
 `rf-engine/rtt_ping.py` with fixed site configuration. The API accepts no
-caller-supplied frequency, gain, shell command or device path.
+caller-supplied frequency, gain, shell command or device path. When the three
+optional registry variables are configured, the agent posts an authenticated
+heartbeat every 15 seconds. Registry records persist in SQLite at
+`RTTPING_REGISTRY_DB` (default `rttping-registry.sqlite3`). Back up that file.
 
 ## 3. Register a remote site
 
@@ -82,7 +90,25 @@ The Android client sends the selected spreading factor to
 agent. The app also has an optional open-URL action for sites that separately
 provide a web UI at their base URL.
 
-## 5. RF transmit policy and responder
+## 5. Receive-only IQ capture
+
+The agent supports short, bounded raw RTL-SDR sample captures:
+
+1. `POST /v1/radio/iq/sessions` with `{"duration_s":5}`.
+2. `GET /v1/radio/iq/sessions/{id}` for session metadata/state.
+3. `GET /v1/radio/iq/sessions/{id}/stream` with the same site bearer token
+   to receive binary RTL-TCP CU8 samples.
+4. `DELETE /v1/radio/iq/sessions/{id}` to request an early stop.
+
+Captures use the site's fixed center frequency and sample rate. Default byte
+budget is 8 MiB (configurable with `RTTPING_IQ_MAX_BYTES`, hard-capped at
+64 MiB); duration is limited to 30 seconds and concurrent sessions to two.
+The stream is receive-only and is not decoded, demodulated or persisted by the
+agent. Android's **Capture 5-second IQ** action saves the CU8 bytes in its
+app-private cache directory. CU8 is unsigned interleaved I/Q (one byte I,
+one byte Q); it is not audio or decoded packets.
+
+## 6. RF transmit policy and responder
 
 The site agent defaults to receive-only and rejects ping requests. Chirp
 transmission is enabled only when all of the following are true:
@@ -126,14 +152,17 @@ Site agent (separate per-site bearer token):
 - `GET /healthz` — service health.
 - `GET /v1/radio/capabilities` — actual configured capabilities.
 - `GET /v1/radio/status` — site health and ping busy state.
+- `POST /v1/radio/iq/sessions` — create bounded receive-only IQ capture.
+- `GET /v1/radio/iq/sessions/{id}` — inspect capture state and metadata.
+- `GET /v1/radio/iq/sessions/{id}/stream` — stream raw CU8 IQ bytes once.
+- `DELETE /v1/radio/iq/sessions/{id}` — stop a capture.
 - `POST /v1/radio/tests/ping` — run one bounded chirp ping.
 
 ## Current limitations
 
-- Registry storage is in-memory; a restart loses registrations.
-- The heartbeat API exists, but a persistent site heartbeat daemon is not yet
-  included.
-- Remote IQ streaming and long-lived capture sessions are not implemented.
+- Registry storage uses SQLite; configure and back up `RTTPING_REGISTRY_DB` for durable deployments.
+- Automatic site heartbeats are supported when registry URL, token and endpoint ID are configured on the agent.
+- IQ streaming is bounded raw RTL-TCP CU8 capture only; IQ decoding, DSP visualization, long-lived sessions and remote TX IQ streams are not implemented.
 - The site agent does not yet manage responder lifecycle; use the provided
   systemd service on the responder host.
 - A registered endpoint does not prove it is online or reachable. The client
