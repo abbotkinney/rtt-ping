@@ -68,3 +68,58 @@ def test_ping_invokes_fixed_rf_engine_command(monkeypatch, tmp_path):
                            headers=auth())
     assert response.status_code == 200
     assert response.json()["rf_result"]["rtt_ms"] == 12.5
+
+
+def test_iq_session_is_bounded_authenticated_and_one_shot(monkeypatch, tmp_path):
+    configure(monkeypatch, tmp_path)
+    create = client.post("/v1/radio/iq/sessions", json={"duration_s": 2}, headers=auth())
+    assert create.status_code == 201
+    session = create.json()
+    assert session["format"] == "rtl_tcp-cu8"
+    assert session["max_bytes"] <= 2 * 250000 * 2
+    assert client.get(f"/v1/radio/iq/sessions/{session['id']}").status_code == 401
+    assert client.get(f"/v1/radio/iq/sessions/{session['id']}", headers=auth()).status_code == 200
+    assert client.delete(f"/v1/radio/iq/sessions/{session['id']}", headers=auth()).status_code == 202
+    assert client.get(f"/v1/radio/iq/sessions/{session['id']}/stream",
+                      headers=auth()).status_code == 409
+
+
+def test_iq_stream_reads_configured_rtl_tcp_source(monkeypatch, tmp_path):
+    import asyncio
+    configure(monkeypatch, tmp_path)
+
+    class Reader:
+        def __init__(self):
+            self.parts = [b"\x80\x80" * 32768, b""]
+        async def readexactly(self, n):
+            return b"RTL0" + b"\x00" * 8
+        async def read(self, n):
+            return self.parts.pop(0)[:n]
+
+    class Writer:
+        def __init__(self):
+            self.written = bytearray()
+        def write(self, data):
+            self.written.extend(data)
+        async def drain(self):
+            pass
+        def close(self):
+            pass
+        async def wait_closed(self):
+            pass
+
+    reader, writer = Reader(), Writer()
+    async def fake_open_connection(host, port):
+        assert host == "10.8.0.20" and port == 1234
+        return reader, writer
+    monkeypatch.setattr(agent.asyncio, "open_connection", fake_open_connection)
+
+    session = client.post("/v1/radio/iq/sessions", json={"duration_s": 0.5},
+                          headers=auth()).json()
+    response = client.get(f"/v1/radio/iq/sessions/{session['id']}/stream",
+                          headers=auth())
+    assert response.status_code == 200
+    assert response.headers["x-iq-format"] == "rtl_tcp-cu8"
+    assert len(response.content) <= session["max_bytes"]
+    assert response.content
+    assert len(writer.written) == 25
