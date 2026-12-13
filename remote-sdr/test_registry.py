@@ -14,7 +14,7 @@ def setup_function():
 
 def test_health_and_empty_list():
     assert client.get("/healthz").json()["ok"] is True
-    assert client.get("/v1/endpoints").json() == {"endpoints": []}
+    assert client.get("/v1/endpoints", headers=AUTH).json() == {"endpoints": []}
 
 
 def test_registration_requires_auth():
@@ -26,6 +26,7 @@ def test_registration_requires_auth():
         "capabilities": {"rx": True, "tx": True, "iq_stream": True,
                          "chirp_ping": True, "tx_authorized": False}
     }
+    assert client.get("/v1/endpoints").status_code == 401
     assert client.post("/v1/endpoints", json=payload).status_code == 401
     response = client.post("/v1/endpoints", json=payload, headers=AUTH)
     assert response.status_code == 201
@@ -67,4 +68,4 @@ def test_heartbeat_and_delete():
     assert beat.status_code == 200
     assert beat.json()["health"] == "degraded"
     assert client.delete(f"/v1/endpoints/{endpoint_id}", headers=AUTH).status_code == 204
-    assert client.get(f"/v1/endpoints/{endpoint_id}").status_code == 404
+    assert client.get(f"/v1/endpoints/{endpoint_id}", headers=AUTH).status_code == 404
