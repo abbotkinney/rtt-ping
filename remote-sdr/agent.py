@@ -69,6 +69,7 @@ def config() -> dict:
         "node_id": node_id,
         "tx_gain": tx_gain,
         "key_file": key_file,
+        "state_file": os.environ.get("RTTPING_STATE_FILE", "/var/lib/rtt-ping/agent-state.json"),
         "allow_tx": allow_tx,
     }
 
@@ -316,6 +317,7 @@ async def ping(body: PingRequest, authorization: str | None = Header(default=Non
             "--freq", str(cfg["freq_hz"]),
             "--node", str(cfg["node_id"]),
             "--key", cfg["key_file"],
+            "--state", cfg["state_file"],
             "--sf", str(body.sf),
             "--count", "1",
             "--timeout", str(body.timeout_s),
