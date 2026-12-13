@@ -47,7 +47,7 @@ application authentication, IQ transport, or RF protocol semantics.
 ## API
 
 - `GET /healthz` — service health.
-- `GET /v1/endpoints` — public endpoint catalog (no secrets).
+- `GET /v1/endpoints` — authenticated endpoint catalog (no secrets).
 - `GET /v1/endpoints/{id}` — one endpoint.
 - `POST /v1/endpoints` — register endpoint (registry bearer token).
 - `PUT /v1/endpoints/{id}/heartbeat` — update health (registry bearer token).
