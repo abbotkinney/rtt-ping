@@ -26,11 +26,11 @@ Open the android/ directory in Android Studio or build it with Gradle:
 
     gradle -p android assembleDebug
 
-The app accepts an HTTPS SDR site URL, can connect to a paired Bluetooth SPP bridge, queries the remote SDR registry, and can send an authenticated remote RF PING to a selected site agent. The agent runs the existing chirp ping engine with fixed site configuration. Registry discovery is metadata-only; the agent does not yet provide remote IQ streaming. The app does not yet package or execute the Python RF engine, and does not directly operate SDR hardware over USB.
+The app can query an authenticated multi-site registry, inspect a selected site's capabilities/status, send an authenticated remote RF PING, and request a bounded receive-only IQ capture. IQ captures are stored as raw RTL-SDR CU8 files in app-private cache and accompanied by basic DC/RMS/sample-duration diagnostics. The app does not yet package or execute the Python RF engine, decode IQ, render a waterfall, or directly operate SDR hardware over USB.
 
 ## Remote SDR registry
 
-See [remote-sdr/README.md](remote-sdr/README.md) and [protocol/remote_sdr_api.md](protocol/remote_sdr_api.md). The registry exposes authenticated endpoint registration, catalog and heartbeat APIs. The site agent exposes authenticated capabilities/status and bounded chirp-ping execution. WireGuard-routed sites can be listed by their HTTPS overlay address, provided the Android client has the corresponding WireGuard route and trusts the site certificate. The registry does not proxy IQ or execute RF commands. Run its tests with `cd remote-sdr && pip install -r requirements.txt && pytest -q`.
+See [remote-sdr/README.md](remote-sdr/README.md) and [protocol/remote_sdr_api.md](protocol/remote_sdr_api.md). The registry persists authenticated endpoint records in SQLite and exposes registration, catalog and heartbeat APIs. Site agents can post automatic 15-second heartbeats. Each site agent exposes authenticated capabilities/status, bounded chirp-ping execution and one-shot raw CU8 IQ capture sessions. WireGuard-routed sites can be reached through their HTTPS overlay address when the Android device has the route and trusts the certificate. The registry does not proxy IQ or execute RF commands. Run its tests with `cd remote-sdr && pip install -r requirements.txt && pytest -q`.
 
 ## Temporary session service
 
@@ -45,6 +45,6 @@ The default frequency in the original script is a software setting, not authoriz
 
 ## Current implementation status
 
-Implemented in source: Android controller scaffold, paired-device SPP control, HTTPS-only SDR WebView, authenticated remote SDR catalog discovery, Android remote RF PING client and bounded IQ capture, SQLite-persistent registry, automatic site heartbeats, authenticated site-agent APIs, operator-gated RF transmit, responder service unit, temporary token service, owner-authenticated session publish/revoke, SSE fan-out, protocol documentation and CI workflows.
+Implemented in source: Android controller scaffold, paired-device SPP control, HTTPS-only SDR WebView, authenticated multi-site discovery and capability inspection, remote RF PING, bounded IQ capture with CU8 file storage and sample diagnostics, SQLite-persistent registry, automatic site heartbeats, authenticated site-agent APIs, operator-gated RF transmit, responder systemd unit, temporary token service, owner-authenticated session publish/revoke, SSE fan-out, protocol documentation and CI workflows.
 
-Not yet complete: IQ decoding/DSP visualization and continuous streaming, registry high-availability/backup automation, on-device Python runtime/daemon supervision, direct USB SDR support, actual RF tests through remote endpoints, internet deployment, persistent distributed event streaming, rate limiting, end-to-end hardware tests and a signed release APK. CI workflows must run successfully before treating the build as verified.
+Not yet complete: IQ decoding/DSP visualization (waterfall), long-lived continuous IQ sessions, registry high-availability/automated backup, on-device Python runtime/daemon supervision, direct USB SDR drivers, real RF tests through configured remote sites, internet deployment, persistent distributed event streaming, rate limiting, end-to-end hardware tests and a signed release APK. CI workflows must run successfully before treating the build as verified.
