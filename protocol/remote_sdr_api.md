@@ -42,14 +42,18 @@ The next SDR-agent milestone implements these endpoints on each radio host:
 
 - `GET /v1/radio/capabilities` — actual driver and radio capabilities.
 - `GET /v1/radio/status` — tuner, stream and health state.
-- `POST /v1/radio/iq/sessions` — authenticated, bounded IQ receive session.
+- `POST /v1/radio/iq/sessions` — authenticated, bounded receive-only IQ session.
 - `GET /v1/radio/iq/sessions/{id}` — session status/metadata.
+- `GET /v1/radio/iq/sessions/{id}/stream` — one-shot binary RTL-TCP CU8 stream.
 - `DELETE /v1/radio/iq/sessions/{id}` — stop a receive session.
 - `POST /v1/radio/tests/ping` — authenticated ping request; transmit requires
   independent server-side allowlist, operator permission and configured limits.
 
-All endpoints require TLS and per-client credentials. IQ sessions must have
-bounded duration, bandwidth, sample rate, queue size and byte budget. Do not
+All agent endpoints require TLS and per-site bearer credentials. Current IQ
+sessions are receive-only raw RTL-TCP CU8, use the site-fixed frequency and
+sample rate, and have bounded duration (30 seconds), concurrent-session count
+(two), and byte budget (default 8 MiB, hard maximum 64 MiB). The stream is
+one-shot and does not include a decoder or waterfall yet. Do not
 accept arbitrary shell commands, arbitrary device paths, or caller-supplied
 transmit command strings.
 
@@ -69,4 +73,5 @@ Registry bearer token is used only for registry administration. SDR-agent
 credentials are separate and scoped per site/client. Public catalog responses
 must never contain credentials, private keys, owner tokens or radio control
 secrets. A registered endpoint is not automatically trusted or authorized to
-transmit.
+transmit. The optional site heartbeat uses a separate configured registry
+bearer token and endpoint ID; the Android client never receives that token.
