@@ -1,0 +1,22 @@
+[Unit]
+Description=RTT-Ping authenticated chirp RF responder
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=rttping
+Group=rttping
+EnvironmentFile=/etc/rtt-ping/site.env
+WorkingDirectory=/opt/rtt-ping/rf-engine
+ExecStart=/usr/bin/python3 /opt/rtt-ping/rf-engine/rtt_ping.py --rtl ${RTTPING_RTL} --fs ${RTTPING_SAMPLE_RATE} --freq ${RTTPING_FREQ_HZ} --node ${RTTPING_NODE_ID} --key ${RTTPING_KEY_FILE} --state /var/lib/rtt-ping/responder-state.json --turnaround-ms ${RTTPING_TURNAROUND_MS} --tx-gain ${RTTPING_TX_GAIN} --respond
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/rtt-ping /tmp
+
+[Install]
+WantedBy=multi-user.target
