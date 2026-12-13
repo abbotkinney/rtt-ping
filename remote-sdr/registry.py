@@ -84,12 +84,14 @@ def healthz():
 
 
 @app.get("/v1/endpoints")
-def list_endpoints():
+def list_endpoints(authorization: str | None = Header(default=None)):
+    require_admin(authorization)
     return {"endpoints": [public_record(v) for v in ENDPOINTS.values()]}
 
 
 @app.get("/v1/endpoints/{endpoint_id}")
-def get_endpoint(endpoint_id: str):
+def get_endpoint(endpoint_id: str, authorization: str | None = Header(default=None)):
+    require_admin(authorization)
     record = ENDPOINTS.get(endpoint_id)
     if not record:
         raise HTTPException(404, "Endpoint not found")
