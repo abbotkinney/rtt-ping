@@ -1,31 +1,45 @@
 # RTT Ping
 
-RF chirp ping / pong implementation and Level 1 RF daemon.
+RTT Ping is a modular RF chirp ping/pong project. The canonical repository separates the Android controller, the original Python RF engine and temporary session-sharing infrastructure.
 
-## Source files
+## Repository modules
 
-- `rf-engine/rtt_ping.py` — RTL-TCP receive path, HackRF transmit path, chirp PING/PONG, sample-timeline RTT calculation, optional Bluetooth SPP serial control.
-- `rf-engine/level1_rf_daemon.py` — chirp modulation/demodulation, authenticated ChaCha20-Poly1305 framing, replay tracking, adaptive spreading-factor recommendation, sample decimation, SSE event feed, and self-test.
+- **android/** — native Android app scaffold with an HTTPS SDR WebView and Bluetooth Classic RFCOMM SPP controller.
+- **rf-engine/** — original chirp PHY, authenticated RF framing, replay protection, RTL-TCP receive capture, HackRF transmit path and sample-timeline RTT logic.
+- **ephemeral-links/** — expiring public/private session tokens, owner-only event publishing/revocation and SSE fan-out.
+- **protocol/** — RF frame and HTTP API notes.
+- **docs/** — architecture and security boundaries.
+- **.github/workflows/** — Android build and Python test workflows.
 
-## Requirements
+## RF engine setup
 
-Python 3.10+ is recommended. Install dependencies:
+    python -m pip install -r rf-engine/requirements.txt
+    PYTHONPATH=rf-engine pytest -q rf-engine/tests
+    python rf-engine/level1_rf_daemon.py --selftest
 
-```sh
-python -m pip install -r rf-engine/requirements.txt
-```
+The original RF source files are preserved. The tests cover authenticated frame acceptance, tamper rejection and replay rejection.
 
-## Run the daemon self-test
+## Android app
 
-```sh
-cd rf-engine
-python level1_rf_daemon.py --selftest
-```
+Open the android/ directory in Android Studio or build it with Gradle:
 
-## RF operation notes
+    gradle -p android assembleDebug
 
-The original scripts expect an RTL-SDR exposed through `rtl_tcp` for reception and a HackRF / `hackrf_transfer` for transmission. Both nodes must share the same 32-byte key file through a trusted channel. Keep transmit frequency, power, duty cycle, and antenna configuration within applicable local regulations. The default 903.9 MHz setting is not universally authorized for every device, location, or operating mode.
+The app accepts the real HTTPS SDR receiver URL and can connect to a paired Bluetooth SPP bridge. It sends PING SF commands to the existing rtt_ping.py serial interface. It does not yet package or execute the Python RF engine, and does not directly operate SDR hardware over USB.
 
-## Status
+## Temporary session service
 
-This commit uploads the two supplied Python source files unchanged, plus this README and the Python dependency list. It does not yet constitute an Android APK or a deployed public service.
+    python -m pip install -r ephemeral-links/requirements.txt
+    PYTHONPATH=ephemeral-links uvicorn session_gateway.app:app --host 127.0.0.1 --port 8787
+
+Public sessions are read-only. Private sessions require the owner token. Tokens are high-entropy, expire after 60 seconds to 24 hours, and are stored as SHA-256 digests. The prototype currently streams event metadata in memory; it is not a deployed public service and does not proxy IQ samples or expose remote transmit controls.
+
+## RF safety and authorization
+
+The default frequency in the original script is a software setting, not authorization to transmit. Verify local band rules, device certification, power, antenna and duty-cycle limits before any RF transmission.
+
+## Current implementation status
+
+Implemented in source: Android controller scaffold, paired-device SPP control, HTTPS-only SDR WebView, temporary token service, read-only public sessions, owner-authenticated publish/revoke, SSE fan-out, protocol documentation and CI workflows.
+
+Not yet complete: on-device Python runtime/daemon supervision, direct USB SDR support, actual SDR site integration beyond a user-supplied URL, internet deployment, persistent distributed event streaming, rate limiting, end-to-end hardware tests and a signed release APK. CI workflows must run successfully before treating the build as verified.
