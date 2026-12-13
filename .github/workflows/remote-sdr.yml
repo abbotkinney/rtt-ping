@@ -1,0 +1,26 @@
+name: Remote SDR Registry
+
+on:
+  push:
+    paths:
+      - "remote-sdr/**"
+      - ".github/workflows/remote-sdr.yml"
+  pull_request:
+    paths:
+      - "remote-sdr/**"
+      - ".github/workflows/remote-sdr.yml"
+  workflow_dispatch:
+
+jobs:
+  registry-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: remote-sdr
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt
+      - run: pytest -q
