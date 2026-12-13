@@ -351,6 +351,10 @@ class MainActivity : Activity() {
                 }
                 val file = java.io.File(cacheDir, "rttping_iq_$sessionId.cu8")
                 var total = 0L
+                var sampleCount = 0L
+                var sumI = 0.0
+                var sumQ = 0.0
+                var sumPower = 0.0
                 stream.inputStream.use { input ->
                     file.outputStream().use { output ->
                         val buffer = ByteArray(32768)
@@ -358,6 +362,16 @@ class MainActivity : Activity() {
                             val n = input.read(buffer)
                             if (n < 0) break
                             total += n
+                            var offset = 0
+                            while (offset + 1 < n) {
+                                val iv = (buffer[offset].toInt() and 0xff) - 127.5
+                                val qv = (buffer[offset + 1].toInt() and 0xff) - 127.5
+                                sumI += iv
+                                sumQ += qv
+                                sumPower += iv * iv + qv * qv
+                                sampleCount++
+                                offset += 2
+                            }
                             if (total > 64L * 1024L * 1024L) throw IllegalStateException("IQ response exceeded client safety limit")
                             output.write(buffer, 0, n)
                         }
