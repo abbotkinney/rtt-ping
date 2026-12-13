@@ -8,6 +8,8 @@ from __future__ import annotations
 import os
 import re
 import secrets
+import sqlite3
+import json
 import time
 from typing import Literal
 from urllib.parse import urlparse
@@ -19,6 +21,29 @@ app = FastAPI(title="RTT-Ping Remote SDR Registry", version="1.0.0")
 ADMIN_TOKEN = os.environ.get("RTTPING_REGISTRY_TOKEN", "")
 STALE_AFTER_S = int(os.environ.get("RTTPING_STALE_AFTER_S", "45"))
 ENDPOINTS: dict[str, dict] = {}
+DB_PATH = os.environ.get("RTTPING_REGISTRY_DB", "rttping-registry.sqlite3")
+
+def _db():
+    conn = sqlite3.connect(DB_PATH, timeout=10)
+    conn.execute("CREATE TABLE IF NOT EXISTS endpoints (id TEXT PRIMARY KEY, record_json TEXT NOT NULL)")
+    return conn
+
+def _persist_endpoints():
+    with _db() as conn:
+        conn.execute("DELETE FROM endpoints")
+        conn.executemany("INSERT INTO endpoints(id, record_json) VALUES (?, ?)",
+                         [(key, json.dumps(value, separators=(",", ":"))) for key, value in ENDPOINTS.items()])
+
+def _load_endpoints():
+    with _db() as conn:
+        rows = conn.execute("SELECT id, record_json FROM endpoints").fetchall()
+    for endpoint_id, raw in rows:
+        try:
+            ENDPOINTS[endpoint_id] = json.loads(raw)
+        except (ValueError, TypeError):
+            continue
+
+_load_endpoints()
 
 
 class Capabilities(BaseModel):
@@ -118,6 +143,7 @@ def register_endpoint(body: EndpointIn, _: bool = Depends(require_admin)):
         record["capabilities"]["tx"] = False
         record["capabilities"]["chirp_ping"] = False
     ENDPOINTS[endpoint_id] = record
+    _persist_endpoints()
     return public_record(record)
 
 
@@ -128,6 +154,7 @@ def heartbeat(endpoint_id: str, body: Heartbeat, _: bool = Depends(require_admin
         raise HTTPException(404, "Endpoint not found")
     record.update(body.model_dump())
     record["last_seen"] = time.time()
+    _persist_endpoints()
     return public_record(record)
 
 
@@ -136,4 +163,5 @@ def delete_endpoint(endpoint_id: str, _: bool = Depends(require_admin)):
     if endpoint_id not in ENDPOINTS:
         raise HTTPException(404, "Endpoint not found")
     del ENDPOINTS[endpoint_id]
+    _persist_endpoints()
     return None
