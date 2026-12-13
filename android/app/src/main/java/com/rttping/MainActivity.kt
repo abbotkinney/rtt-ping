@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var registryUrl: EditText
     private lateinit var endpointPicker: Spinner
     private var endpointIds: List<String> = emptyList()
+    private var endpointUrls: List<String> = emptyList()
     private lateinit var sessionResult: TextView
     private lateinit var visibilityPicker: Spinner
     private lateinit var ttlInput: EditText
@@ -75,6 +76,7 @@ class MainActivity : Activity() {
         root.addView(Button(this).apply { text = "Refresh SDR network"; setOnClickListener { refreshSdrNetwork() } })
         endpointPicker = Spinner(this)
         root.addView(endpointPicker)
+        root.addView(Button(this).apply { text = "Open selected SDR site"; setOnClickListener { openSelectedEndpoint() } })
         gatewayUrl = EditText(this).apply { hint = "Session gateway URL (HTTPS)"; isSingleLine = true }
         root.addView(gatewayUrl)
         visibilityPicker = Spinner(this).apply {
@@ -246,6 +248,7 @@ class MainActivity : Activity() {
                 if (code !in 200..299) throw IllegalStateException("Registry HTTP $code")
                 val records = JSONObject(body).optJSONArray("endpoints") ?: org.json.JSONArray()
                 val ids = mutableListOf<String>()
+                val urls = mutableListOf<String>()
                 val labels = mutableListOf<String>()
                 for (i in 0 until records.length()) {
                     val item = records.getJSONObject(i)
@@ -254,6 +257,7 @@ class MainActivity : Activity() {
                     val rx = caps.optBoolean("rx", false)
                     val tx = caps.optBoolean("tx", false) && caps.optBoolean("tx_authorized", false)
                     ids.add(item.optString("id"))
+                    urls.add(item.optString("base_url"))
                     labels.add(item.optString("name") + " — " +
                         (if (online) "online" else "offline") +
                         " | RX:" + (if (rx) "yes" else "no") +
@@ -262,6 +266,7 @@ class MainActivity : Activity() {
                 }
                 runOnUiThread {
                     endpointIds = ids
+                    endpointUrls = urls
                     endpointPicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
                     status.text = "Registry returned " + ids.size + " SDR endpoint(s)."
                 }
@@ -269,6 +274,18 @@ class MainActivity : Activity() {
                 runOnUiThread { status.text = "Registry connection failed: ${e.message}" }
             }
         }
+    }
+
+    private fun openSelectedEndpoint() {
+        val index = endpointPicker.selectedItemPosition
+        val target = endpointUrls.getOrNull(index)
+        val uri = android.net.Uri.parse(target ?: "")
+        if (uri.scheme != "https" || uri.host.isNullOrBlank()) {
+            status.text = "Selected endpoint has no valid HTTPS site URL"
+            return
+        }
+        webView.loadUrl(uri.toString())
+        status.text = "Opened selected SDR site. Registry discovery does not itself provide IQ streaming or radio control."
     }
 
     private fun openSdr() {
