@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var gatewayUrl: EditText
     private lateinit var registryUrl: EditText
+    private lateinit var registryTokenInput: EditText
     private lateinit var endpointPicker: Spinner
     private lateinit var agentTokenInput: EditText
     private var endpointIds: List<String> = emptyList()
@@ -74,6 +75,12 @@ class MainActivity : Activity() {
         root.addView(Button(this).apply { text = "Open SDR"; setOnClickListener { openSdr() } })
         registryUrl = EditText(this).apply { hint = "SDR registry URL (https://...)"; isSingleLine = true }
         root.addView(registryUrl)
+        registryTokenInput = EditText(this).apply {
+            hint = "Registry access token"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSingleLine = true
+        }
+        root.addView(registryTokenInput)
         root.addView(Button(this).apply { text = "Refresh SDR network"; setOnClickListener { refreshSdrNetwork() } })
         endpointPicker = Spinner(this)
         root.addView(endpointPicker)
@@ -240,6 +247,11 @@ class MainActivity : Activity() {
             status.text = "Enter a valid HTTPS registry URL"
             return
         }
+        val registryToken = registryTokenInput.text.toString()
+        if (registryToken.isBlank()) {
+            status.text = "Enter the registry access token"
+            return
+        }
         status.text = "Loading remote SDR endpoints…"
         thread {
             try {
@@ -248,6 +260,7 @@ class MainActivity : Activity() {
                     connectTimeout = 8000
                     readTimeout = 8000
                     setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer $registryToken")
                 }
                 val code = connection.responseCode
                 val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
