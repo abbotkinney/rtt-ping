@@ -17,6 +17,9 @@ import android.widget.*
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.util.UUID
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
@@ -29,6 +32,10 @@ class MainActivity : Activity() {
     private lateinit var sfInput: EditText
     private lateinit var webUrl: EditText
     private lateinit var webView: WebView
+    private lateinit var gatewayUrl: EditText
+    private lateinit var sessionResult: TextView
+    private lateinit var visibilityPicker: Spinner
+    private lateinit var ttlInput: EditText
     private var devices: List<BluetoothDevice> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,6 +60,17 @@ class MainActivity : Activity() {
         webUrl = EditText(this).apply { hint = "SDR Web URL (https://...)"; isSingleLine = true }
         root.addView(webUrl)
         root.addView(Button(this).apply { text = "Open SDR"; setOnClickListener { openSdr() } })
+        gatewayUrl = EditText(this).apply { hint = "Session gateway URL (HTTPS)"; isSingleLine = true }
+        root.addView(gatewayUrl)
+        visibilityPicker = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("public", "private"))
+        }
+        root.addView(visibilityPicker)
+        ttlInput = EditText(this).apply { hint = "Session lifetime in seconds (60–86400)"; setText("900"); inputType = 2 }
+        root.addView(ttlInput)
+        root.addView(Button(this).apply { text = "Create temporary session"; setOnClickListener { createSession() } })
+        sessionResult = TextView(this).apply { text = "Temporary share link will appear here."; setTextIsSelectable(true) }
+        root.addView(sessionResult)
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -122,6 +140,45 @@ class MainActivity : Activity() {
         if (out == null || socket?.isConnected != true) { status.text = "Connect a paired SPP radio first"; return }
         try { out.write("PING $sf\n".toByteArray(Charsets.US_ASCII)); out.flush(); status.text = "PING SF$sf sent" }
         catch (e: Exception) { status.text = "Send failed: ${e.message}" }
+    }
+
+    private fun createSession() {
+        val base = gatewayUrl.text.toString().trim().trimEnd('/')
+        val uri = android.net.Uri.parse(base)
+        val ttl = ttlInput.text.toString().toIntOrNull()
+        if (uri.scheme != "https" || uri.host.isNullOrBlank()) { status.text = "Enter a valid HTTPS session gateway URL"; return }
+        if (ttl == null || ttl !in 60..86400) { status.text = "Session lifetime must be 60–86400 seconds"; return }
+        val visibility = visibilityPicker.selectedItem?.toString() ?: "public"
+        status.text = "Creating temporary session…"
+        thread {
+            try {
+                val connection = (URL("$base/v1/sessions").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10000
+                    readTimeout = 10000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                connection.outputStream.use {
+                    it.write(JSONObject().put("visibility", visibility).put("ttl_seconds", ttl).toString().toByteArray(Charsets.UTF_8))
+                }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
+                connection.disconnect()
+                if (code !in 200..299) throw IllegalStateException("Gateway returned HTTP $code: $body")
+                val json = JSONObject(body)
+                val view = json.optString("view_url").takeIf { it.isNotBlank() && it != "null" }
+                val share = if (view == null) "Private session: no public viewer link." else if (view.startsWith("/")) "$base$view" else view
+                val owner = json.getString("owner_token")
+                runOnUiThread {
+                    sessionResult.text = "Session expires at: ${json.getLong("expires_at")}\n$share\nOWNER TOKEN (keep private):\n$owner"
+                    status.text = "Temporary $visibility session created"
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "Session creation failed: ${e.message}" }
+            }
+        }
     }
 
     private fun openSdr() {
