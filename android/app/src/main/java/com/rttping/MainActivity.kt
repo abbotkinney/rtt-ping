@@ -380,8 +380,27 @@ class MainActivity : Activity() {
                 val sampleRate = stream.getHeaderField("X-IQ-Sample-Rate") ?: session.optString("sample_rate_hz")
                 val frequency = stream.getHeaderField("X-IQ-Center-Frequency-Hz") ?: session.optString("center_frequency_hz")
                 stream.disconnect()
+                val statusConnection = (URL("$base/v1/radio/iq/sessions/$sessionId").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                val finalSession = JSONObject(statusConnection.inputStream.bufferedReader().use { it.readText() })
+                statusConnection.disconnect()
+                if (finalSession.optString("state") == "error") {
+                    throw IllegalStateException("SDR IQ stream error: " + finalSession.optString("error"))
+                }
+                val dcI = if (sampleCount > 0) sumI / sampleCount else 0.0
+                val dcQ = if (sampleCount > 0) sumQ / sampleCount else 0.0
+                val rms = if (sampleCount > 0) kotlin.math.sqrt(sumPower / (2.0 * sampleCount)) else 0.0
+                val captureSeconds = if ((sampleRate.toDoubleOrNull() ?: 0.0) > 0.0)
+                    sampleCount / sampleRate.toDouble() else 0.0
                 runOnUiThread {
-                    iqCaptureResult.text = "Captured $total bytes of RTL-SDR CU8 IQ\nCenter: $frequency Hz\nSample rate: $sampleRate samples/s\nSaved: ${file.absolutePath}"
+                    iqCaptureResult.text = "Captured $total bytes / $sampleCount complex samples of RTL-SDR CU8 IQ\n" +
+                        "Center: $frequency Hz | Sample rate: $sampleRate samples/s\n" +
+                        "Duration: ${"%.3f".format(captureSeconds)} s | DC I/Q: ${"%.2f".format(dcI)} / ${"%.2f".format(dcQ)} | RMS: ${"%.2f".format(rms)}\n" +
+                        "State: ${finalSession.optString("state")}\nSaved: ${file.absolutePath}"
                     status.text = "IQ capture complete"
                 }
             } catch (e: Exception) {
