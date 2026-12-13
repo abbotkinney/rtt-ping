@@ -18,6 +18,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import StreamingResponse
+import httpx
 from pydantic import BaseModel, Field
 
 app = FastAPI(title="RTT-Ping SDR Site Agent", version="1.0.0")
@@ -53,6 +54,9 @@ def config() -> dict:
         iq_max_bytes = 8 * 1024 * 1024
     return {
         "iq_max_bytes": iq_max_bytes,
+        "registry_url": os.environ.get("RTTPING_REGISTRY_URL", "").rstrip("/"),
+        "registry_token": os.environ.get("RTTPING_REGISTRY_TOKEN", ""),
+        "registry_endpoint_id": os.environ.get("RTTPING_REGISTRY_ENDPOINT_ID", ""),
         "token": os.environ.get("RTTPING_AGENT_TOKEN", ""),
         "rtl": rtl,
         "freq_hz": freq_hz,
@@ -75,6 +79,50 @@ def require_agent_token(authorization: str | None) -> dict:
 class PingRequest(BaseModel):
     sf: int = Field(default=8, ge=8, le=12)
     timeout_s: float = Field(default=6.0, ge=1.0, le=30.0)
+
+
+
+_heartbeat_task: asyncio.Task | None = None
+
+
+async def _heartbeat_loop():
+    while True:
+        cfg = config()
+        if cfg["registry_url"] and cfg["registry_token"] and cfg["registry_endpoint_id"]:
+            payload = {
+                "health": "online" if cfg["rtl"] and cfg["freq_hz"] else "degraded",
+                "rx_clients": 0,
+            }
+            try:
+                async with httpx.AsyncClient(timeout=5.0) as client:
+                    await client.put(
+                        cfg["registry_url"] + "/v1/endpoints/" +
+                        cfg["registry_endpoint_id"] + "/heartbeat",
+                        headers={"Authorization": "Bearer " + cfg["registry_token"]},
+                        json=payload,
+                    )
+            except httpx.HTTPError:
+                pass
+        await asyncio.sleep(15)
+
+
+@app.on_event("startup")
+async def start_registry_heartbeat():
+    global _heartbeat_task
+    if not _heartbeat_task or _heartbeat_task.done():
+        _heartbeat_task = asyncio.create_task(_heartbeat_loop())
+
+
+@app.on_event("shutdown")
+async def stop_registry_heartbeat():
+    global _heartbeat_task
+    if _heartbeat_task:
+        _heartbeat_task.cancel()
+        try:
+            await _heartbeat_task
+        except asyncio.CancelledError:
+            pass
+        _heartbeat_task = None
 
 
 @app.get("/healthz")
