@@ -49,7 +49,7 @@ class MainActivity : Activity() {
         sfInput = EditText(this).apply { hint = "Spreading factor (8–12)"; setText("8"); inputType = 2 }
         root.addView(sfInput)
         root.addView(Button(this).apply { text = "Send PING"; setOnClickListener { sendPing() } })
-        webUrl = EditText(this).apply { hint = "SDR Web URL (https://...)"; singleLine = true }
+        webUrl = EditText(this).apply { hint = "SDR Web URL (https://...)"; isSingleLine = true }
         root.addView(webUrl)
         root.addView(Button(this).apply { text = "Open SDR"; setOnClickListener { openSdr() } })
         webView = WebView(this).apply {
