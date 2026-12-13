@@ -35,6 +35,9 @@ class MainActivity : Activity() {
     private lateinit var webUrl: EditText
     private lateinit var webView: WebView
     private lateinit var gatewayUrl: EditText
+    private lateinit var registryUrl: EditText
+    private lateinit var endpointPicker: Spinner
+    private var endpointIds: List<String> = emptyList()
     private lateinit var sessionResult: TextView
     private lateinit var visibilityPicker: Spinner
     private lateinit var ttlInput: EditText
@@ -67,6 +70,11 @@ class MainActivity : Activity() {
         webUrl = EditText(this).apply { hint = "SDR Web URL (https://...)"; isSingleLine = true }
         root.addView(webUrl)
         root.addView(Button(this).apply { text = "Open SDR"; setOnClickListener { openSdr() } })
+        registryUrl = EditText(this).apply { hint = "SDR registry URL (https://...)"; isSingleLine = true }
+        root.addView(registryUrl)
+        root.addView(Button(this).apply { text = "Refresh SDR network"; setOnClickListener { refreshSdrNetwork() } })
+        endpointPicker = Spinner(this)
+        root.addView(endpointPicker)
         gatewayUrl = EditText(this).apply { hint = "Session gateway URL (HTTPS)"; isSingleLine = true }
         root.addView(gatewayUrl)
         visibilityPicker = Spinner(this).apply {
@@ -213,6 +221,54 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    private fun refreshSdrNetwork() {
+        val base = registryUrl.text.toString().trim().trimEnd('/')
+        val uri = android.net.Uri.parse(base)
+        if (uri.scheme != "https" || uri.host.isNullOrBlank()) {
+            status.text = "Enter a valid HTTPS registry URL"
+            return
+        }
+        status.text = "Loading remote SDR endpoints…"
+        thread {
+            try {
+                val connection = (URL("$base/v1/endpoints").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    setRequestProperty("Accept", "application/json")
+                }
+                val code = connection.responseCode
+                val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() } ?: "{}"
+                connection.disconnect()
+                if (code !in 200..299) throw IllegalStateException("Registry HTTP $code")
+                val records = JSONObject(body).optJSONArray("endpoints") ?: org.json.JSONArray()
+                val ids = mutableListOf<String>()
+                val labels = mutableListOf<String>()
+                for (i in 0 until records.length()) {
+                    val item = records.getJSONObject(i)
+                    val caps = item.optJSONObject("capabilities") ?: JSONObject()
+                    val online = item.optBoolean("online", false)
+                    val rx = caps.optBoolean("rx", false)
+                    val tx = caps.optBoolean("tx", false) && caps.optBoolean("tx_authorized", false)
+                    ids.add(item.optString("id"))
+                    labels.add(item.optString("name") + " — " +
+                        (if (online) "online" else "offline") +
+                        " | RX:" + (if (rx) "yes" else "no") +
+                        " TX:" + (if (tx) "authorized" else "no") +
+                        " | " + item.optString("transport"))
+                }
+                runOnUiThread {
+                    endpointIds = ids
+                    endpointPicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
+                    status.text = "Registry returned " + ids.size + " SDR endpoint(s)."
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "Registry connection failed: ${e.message}" }
+            }
+        }
     }
 
     private fun openSdr() {
