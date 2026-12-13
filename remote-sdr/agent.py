@@ -11,13 +11,19 @@ import json
 import os
 import shutil
 import sys
+import time
+import uuid
+import struct
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 app = FastAPI(title="RTT-Ping SDR Site Agent", version="1.0.0")
 _ping_lock = asyncio.Lock()
+_iq_sessions: dict[str, dict] = {}
+_iq_lock = asyncio.Lock()
 ROOT = Path(__file__).resolve().parents[1]
 RF_ENGINE = ROOT / "rf-engine" / "rtt_ping.py"
 
@@ -41,7 +47,12 @@ def config() -> dict:
         and os.environ.get("RTTPING_TX_AUTHORIZED", "").lower() == "true"
         and shutil.which("hackrf_transfer") is not None
     )
+    try:
+        iq_max_bytes = max(65536, min(int(os.environ.get("RTTPING_IQ_MAX_BYTES", str(8 * 1024 * 1024))), 64 * 1024 * 1024))
+    except ValueError:
+        iq_max_bytes = 8 * 1024 * 1024
     return {
+        "iq_max_bytes": iq_max_bytes,
         "token": os.environ.get("RTTPING_AGENT_TOKEN", ""),
         "rtl": rtl,
         "freq_hz": freq_hz,
@@ -98,6 +109,127 @@ def status(authorization: str | None = Header(default=None)):
         "frequency_hz": cfg["freq_hz"],
         "tx_enabled": cfg["allow_tx"],
     }
+
+
+
+class IQSessionRequest(BaseModel):
+    duration_s: float = Field(default=5.0, ge=0.5, le=30.0)
+
+
+def _session_or_404(session_id: str) -> dict:
+    session = _iq_sessions.get(session_id)
+    if not session:
+        raise HTTPException(404, "IQ session not found or expired")
+    return session
+
+
+@app.post("/v1/radio/iq/sessions", status_code=201)
+async def create_iq_session(body: IQSessionRequest, authorization: str | None = Header(default=None)):
+    cfg = require_agent_token(authorization)
+    if not cfg["rtl"] or not cfg["freq_hz"] or cfg["sample_rate"] <= 0:
+        raise HTTPException(503, "Configured RTL receive path is unavailable")
+    byte_budget = min(int(body.duration_s * cfg["sample_rate"] * 2), cfg["iq_max_bytes"])
+    if byte_budget < 65536:
+        raise HTTPException(413, "Requested capture exceeds configured IQ budget")
+    async with _iq_lock:
+        active = sum(1 for item in _iq_sessions.values() if item["state"] in ("created", "streaming"))
+        if active >= 2:
+            raise HTTPException(429, "Maximum concurrent IQ sessions reached")
+        session_id = uuid.uuid4().hex
+        session = {
+            "id": session_id, "state": "created", "created_at": int(time.time()),
+            "duration_s": body.duration_s, "sample_rate_hz": cfg["sample_rate"],
+            "center_frequency_hz": cfg["freq_hz"], "format": "rtl_tcp-cu8",
+            "max_bytes": byte_budget, "bytes_sent": 0, "stop": asyncio.Event(),
+            "stream_started": False, "error": None,
+        }
+        _iq_sessions[session_id] = session
+    return {k: v for k, v in session.items() if k != "stop"}
+
+
+@app.get("/v1/radio/iq/sessions/{session_id}")
+def get_iq_session(session_id: str, authorization: str | None = Header(default=None)):
+    require_agent_token(authorization)
+    session = _session_or_404(session_id)
+    return {k: v for k, v in session.items() if k not in ("stop", "stream_started")}
+
+
+@app.delete("/v1/radio/iq/sessions/{session_id}", status_code=202)
+def stop_iq_session(session_id: str, authorization: str | None = Header(default=None)):
+    require_agent_token(authorization)
+    session = _session_or_404(session_id)
+    session["stop"].set()
+    if session["state"] == "created":
+        session["state"] = "stopped"
+    return {"id": session_id, "state": session["state"]}
+
+
+@app.get("/v1/radio/iq/sessions/{session_id}/stream")
+async def stream_iq_session(session_id: str, authorization: str | None = Header(default=None)):
+    cfg = require_agent_token(authorization)
+    session = _session_or_404(session_id)
+    if session["stream_started"]:
+        raise HTTPException(409, "IQ stream can only be opened once")
+    if session["state"] != "created":
+        raise HTTPException(409, "IQ session is not available")
+    session["stream_started"] = True
+    session["state"] = "streaming"
+
+    async def chunks():
+        writer = None
+        started = time.monotonic()
+        try:
+            host, port = cfg["rtl"].rsplit(":", 1)
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(host, int(port)), timeout=5.0
+            )
+            header = await asyncio.wait_for(reader.readexactly(12), timeout=5.0)
+            if header[:4] != b"RTL0":
+                raise RuntimeError("Configured source is not an rtl_tcp server")
+            commands = (
+                (0x02, cfg["sample_rate"]),
+                (0x01, int(cfg["freq_hz"])),
+                (0x03, 1),
+                (0x04, int(cfg["tx_gain"] * 10)),
+                (0x08, 0),
+            )
+            for command, value in commands:
+                writer.write(struct.pack(">BI", command, value))
+            await writer.drain()
+            while (not session["stop"].is_set()
+                   and session["bytes_sent"] < session["max_bytes"]
+                   and time.monotonic() - started < session["duration_s"]):
+                remaining = session["max_bytes"] - session["bytes_sent"]
+                try:
+                    data = await asyncio.wait_for(reader.read(min(32768, remaining)), timeout=1.5)
+                except asyncio.TimeoutError:
+                    continue
+                if not data:
+                    break
+                session["bytes_sent"] += len(data)
+                yield data
+            session["state"] = "stopped" if session["stop"].is_set() else "complete"
+        except Exception as exc:
+            session["state"] = "error"
+            session["error"] = str(exc)[:300]
+        finally:
+            if writer is not None:
+                writer.close()
+                try:
+                    await writer.wait_closed()
+                except Exception:
+                    pass
+            if session["state"] == "streaming":
+                session["state"] = "complete"
+
+    headers = {
+        "Cache-Control": "no-store",
+        "X-IQ-Format": "rtl_tcp-cu8",
+        "X-IQ-Sample-Rate": str(session["sample_rate_hz"]),
+        "X-IQ-Center-Frequency-Hz": str(session["center_frequency_hz"]),
+        "X-IQ-Max-Bytes": str(session["max_bytes"]),
+    }
+    return StreamingResponse(chunks(), media_type="application/octet-stream", headers=headers)
 
 
 @app.post("/v1/radio/tests/ping")
