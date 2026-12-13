@@ -26,7 +26,7 @@ Open the android/ directory in Android Studio or build it with Gradle:
 
     gradle -p android assembleDebug
 
-The app accepts an HTTPS SDR site URL, can connect to a paired Bluetooth SPP bridge, and can query the remote SDR registry to list endpoints and open a selected HTTPS site. It sends PING SF commands to the existing rtt_ping.py serial interface. Registry discovery is metadata-only: it does not yet provide remote IQ streaming or direct radio control. The app does not yet package or execute the Python RF engine, and does not directly operate SDR hardware over USB.
+The app accepts an HTTPS SDR site URL, can connect to a paired Bluetooth SPP bridge, queries the remote SDR registry, and can send an authenticated remote RF PING to a selected site agent. The agent runs the existing chirp ping engine with fixed site configuration. Registry discovery is metadata-only; the agent does not yet provide remote IQ streaming. The app does not yet package or execute the Python RF engine, and does not directly operate SDR hardware over USB.
 
 ## Remote SDR registry
 
@@ -47,4 +47,4 @@ The default frequency in the original script is a software setting, not authoriz
 
 Implemented in source: Android controller scaffold, paired-device SPP control, HTTPS-only SDR WebView, temporary token service, read-only public sessions, owner-authenticated publish/revoke, SSE fan-out, protocol documentation and CI workflows.
 
-Not yet complete: authenticated per-site SDR agent, remote IQ streaming/control, registry persistence, on-device Python runtime/daemon supervision, direct USB SDR support, actual RF tests through remote endpoints, internet deployment, persistent distributed event streaming, rate limiting, end-to-end hardware tests and a signed release APK. CI workflows must run successfully before treating the build as verified.
+Not yet complete: remote IQ streaming/control, registry persistence, on-device Python runtime/daemon supervision, direct USB SDR support, actual RF tests through remote endpoints, internet deployment, persistent distributed event streaming, rate limiting, end-to-end hardware tests and a signed release APK. CI workflows must run successfully before treating the build as verified.
