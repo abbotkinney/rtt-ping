@@ -3,7 +3,7 @@
 Native Android shell for RTT Ping.
 
 Implemented:
-- HTTPS-only SDR WebView with JavaScript, file access and content access disabled.
+- HTTPS-only SDR WebView with JavaScript enabled for real SDR interfaces, but file access, content access and insecure mixed content disabled.
 - Paired Bluetooth Classic device picker and RFCOMM SPP connection.
 - Sends the existing daemon serial command format: PING <sf> followed by newline.
 - Displays JSON response lines emitted by rtt_ping.py --spp.
