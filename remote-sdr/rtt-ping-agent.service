@@ -1,0 +1,24 @@
+[Unit]
+Description=RTT-Ping authenticated remote SDR site agent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=rttping
+Group=rttping
+EnvironmentFile=/etc/rtt-ping/site.env
+WorkingDirectory=/opt/rtt-ping
+ExecStart=/opt/rtt-ping/.venv/bin/uvicorn agent:app --app-dir /opt/rtt-ping/remote-sdr --host 127.0.0.1 --port 9443
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+StateDirectory=rtt-ping
+StateDirectoryMode=0750
+ReadWritePaths=/var/lib/rtt-ping /tmp
+
+[Install]
+WantedBy=multi-user.target
