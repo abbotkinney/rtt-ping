@@ -2,6 +2,7 @@ import os
 os.environ["RTTPING_REGISTRY_TOKEN"] = "test-secret"
 
 from fastapi.testclient import TestClient
+import registry
 from registry import app, ENDPOINTS
 
 client = TestClient(app)
@@ -10,6 +11,7 @@ AUTH = {"Authorization": "Bearer test-secret"}
 
 def setup_function():
     ENDPOINTS.clear()
+    registry._persist_endpoints()
 
 
 def test_health_and_empty_list():
@@ -69,3 +71,19 @@ def test_heartbeat_and_delete():
     assert beat.json()["health"] == "degraded"
     assert client.delete(f"/v1/endpoints/{endpoint_id}", headers=AUTH).status_code == 204
     assert client.get(f"/v1/endpoints/{endpoint_id}", headers=AUTH).status_code == 404
+
+
+def test_endpoint_records_survive_registry_reload(monkeypatch, tmp_path):
+    db = tmp_path / "registry.sqlite3"
+    monkeypatch.setattr(registry, "DB_PATH", str(db))
+    ENDPOINTS.clear()
+    registry._persist_endpoints()
+    payload = {"name": "persistent", "base_url": "https://sdr.example.net",
+               "site_id": "persist", "capabilities": {"rx": True}}
+    created = client.post("/v1/endpoints", json=payload, headers=AUTH)
+    assert created.status_code == 201
+    endpoint_id = created.json()["id"]
+    ENDPOINTS.clear()
+    registry._load_endpoints()
+    assert endpoint_id in ENDPOINTS
+    assert ENDPOINTS[endpoint_id]["name"] == "persistent"
