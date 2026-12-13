@@ -45,6 +45,16 @@ export RTTPING_REGISTRY_ENDPOINT_ID="id-returned-by-registration"
 uvicorn agent:app --app-dir remote-sdr --host 127.0.0.1 --port 9443
 ```
 
+For a persistent Linux deployment, create the `rttping` service account,
+install the project at `/opt/rtt-ping`, create its virtual environment at
+`/opt/rtt-ping/.venv`, copy the site environment template to
+`/etc/rtt-ping/site.env`, and provision the key file with restrictive
+permissions. Install `remote-sdr/rtt-ping-agent.service` into
+`/etc/systemd/system/`, then enable it with systemd. The unit binds only to
+localhost; publish it through a TLS reverse proxy or expose it only on a
+trusted WireGuard interface. The agent service and responder service use
+separate persistent state files under `/var/lib/rtt-ping`.
+
 Put the agent behind TLS and a firewall. The agent runs the existing
 `rf-engine/rtt_ping.py` with fixed site configuration. The API accepts no
 caller-supplied frequency, gain, shell command or device path. When the three
@@ -130,7 +140,7 @@ python rf-engine/rtt_ping.py --rtl HOST:PORT --fs 250000 --freq HZ \
   --node NODE --key /etc/rtt-ping/site.key --respond
 ```
 
-A systemd unit is provided at `remote-sdr/rtt-ping-responder.service`. Copy
+The agent unit is `remote-sdr/rtt-ping-agent.service`; the responder unit is `remote-sdr/rtt-ping-responder.service`. Copy
 `remote-sdr/site.env.example` to `/etc/rtt-ping/site.env`, set the site's
 fixed values, provision the key securely, install the unit under
 `/etc/systemd/system/`, and enable it only at an authorized site. Do not
