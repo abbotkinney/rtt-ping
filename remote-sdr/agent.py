@@ -169,6 +169,13 @@ class IQSessionRequest(BaseModel):
     duration_s: float = Field(default=5.0, ge=0.5, le=30.0)
 
 
+def _purge_iq_sessions():
+    cutoff = time.time() - 120
+    for key, value in list(_iq_sessions.items()):
+        if value["created_at"] < cutoff and value["state"] != "streaming":
+            _iq_sessions.pop(key, None)
+
+
 def _session_or_404(session_id: str) -> dict:
     session = _iq_sessions.get(session_id)
     if not session:
@@ -185,6 +192,7 @@ async def create_iq_session(body: IQSessionRequest, authorization: str | None = 
     if byte_budget < 65536:
         raise HTTPException(413, "Requested capture exceeds configured IQ budget")
     async with _iq_lock:
+        _purge_iq_sessions()
         active = sum(1 for item in _iq_sessions.values() if item["state"] in ("created", "streaming"))
         if active >= 2:
             raise HTTPException(429, "Maximum concurrent IQ sessions reached")
