@@ -7,7 +7,7 @@
 3. **SDR agent** — runs beside a radio server and owns the radio driver.
 4. **RF engine** — existing chirp PHY and sample-timeline measurement code.
 
-A registry URL and an SDR agent URL are distinct. The client resolves a registry
+Registry read/write endpoints require the registry bearer token. The Android client uses it to fetch the private catalog; the token is not sent to site agents. A registry URL and an SDR agent URL are distinct. The client resolves a registry
 record, then connects directly to the agent over HTTPS/WSS. For private sites,
 the client must already have a route (for example WireGuard).
 
