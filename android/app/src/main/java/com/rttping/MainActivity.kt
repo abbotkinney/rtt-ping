@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var registryTokenInput: EditText
     private lateinit var endpointPicker: Spinner
     private lateinit var agentTokenInput: EditText
+    private lateinit var iqCaptureResult: TextView
     private var endpointIds: List<String> = emptyList()
     private var endpointUrls: List<String> = emptyList()
     private lateinit var sessionResult: TextView
@@ -91,6 +92,9 @@ class MainActivity : Activity() {
         }
         root.addView(agentTokenInput)
         root.addView(Button(this).apply { text = "Send remote RF PING"; setOnClickListener { pingSelectedEndpoint() } })
+        root.addView(Button(this).apply { text = "Capture 5-second IQ"; setOnClickListener { captureSelectedIq() } })
+        iqCaptureResult = TextView(this).apply { text = "IQ captures will be saved in app-private storage."; setTextIsSelectable(true) }
+        root.addView(iqCaptureResult)
         root.addView(Button(this).apply { text = "Open selected URL (if it has a web UI)"; setOnClickListener { openSelectedEndpoint() } })
         gatewayUrl = EditText(this).apply { hint = "Session gateway URL (HTTPS)"; isSingleLine = true }
         root.addView(gatewayUrl)
@@ -293,6 +297,81 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) {
                 runOnUiThread { status.text = "Registry connection failed: ${e.message}" }
+            }
+        }
+    }
+
+    private fun captureSelectedIq() {
+        val index = endpointPicker.selectedItemPosition
+        val base = endpointUrls.getOrNull(index)?.trim()?.trimEnd('/')
+        val token = agentTokenInput.text.toString()
+        val uri = android.net.Uri.parse(base ?: "")
+        if (uri.scheme != "https" || uri.host.isNullOrBlank()) {
+            status.text = "Select a valid HTTPS SDR agent endpoint"
+            return
+        }
+        if (token.isBlank()) {
+            status.text = "Enter the selected site's SDR agent token"
+            return
+        }
+        status.text = "Requesting bounded receive-only IQ capture…"
+        thread {
+            try {
+                val create = (URL("$base/v1/radio/iq/sessions").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10000
+                    readTimeout = 10000
+                    doOutput = true
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "application/json")
+                }
+                create.outputStream.use {
+                    it.write(JSONObject().put("duration_s", 5.0).toString().toByteArray(Charsets.UTF_8))
+                }
+                val createCode = create.responseCode
+                val createBody = (if (createCode in 200..299) create.inputStream else create.errorStream)
+                    ?.bufferedReader()?.use { it.readText() } ?: "{}"
+                create.disconnect()
+                if (createCode !in 200..299) throw IllegalStateException("IQ session HTTP $createCode: $createBody")
+                val session = JSONObject(createBody)
+                val sessionId = session.getString("id")
+                val stream = (URL("$base/v1/radio/iq/sessions/$sessionId/stream").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 10000
+                    readTimeout = 40000
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/octet-stream")
+                }
+                val streamCode = stream.responseCode
+                if (streamCode !in 200..299) {
+                    val error = stream.errorStream?.bufferedReader()?.use { it.readText() } ?: "no response body"
+                    stream.disconnect()
+                    throw IllegalStateException("IQ stream HTTP $streamCode: $error")
+                }
+                val file = java.io.File(cacheDir, "rttping_iq_$sessionId.cu8")
+                var total = 0L
+                stream.inputStream.use { input ->
+                    file.outputStream().use { output ->
+                        val buffer = ByteArray(32768)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            total += n
+                            if (total > 64L * 1024L * 1024L) throw IllegalStateException("IQ response exceeded client safety limit")
+                            output.write(buffer, 0, n)
+                        }
+                    }
+                }
+                val sampleRate = stream.getHeaderField("X-IQ-Sample-Rate") ?: session.optString("sample_rate_hz")
+                val frequency = stream.getHeaderField("X-IQ-Center-Frequency-Hz") ?: session.optString("center_frequency_hz")
+                stream.disconnect()
+                runOnUiThread {
+                    iqCaptureResult.text = "Captured $total bytes of RTL-SDR CU8 IQ\nCenter: $frequency Hz\nSample rate: $sampleRate samples/s\nSaved: ${file.absolutePath}"
+                    status.text = "IQ capture complete"
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "IQ capture failed: ${e.message}" }
             }
         }
     }
