@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     private lateinit var gatewayUrl: EditText
     private lateinit var registryUrl: EditText
     private lateinit var endpointPicker: Spinner
+    private lateinit var agentTokenInput: EditText
     private var endpointIds: List<String> = emptyList()
     private var endpointUrls: List<String> = emptyList()
     private lateinit var sessionResult: TextView
@@ -76,7 +77,14 @@ class MainActivity : Activity() {
         root.addView(Button(this).apply { text = "Refresh SDR network"; setOnClickListener { refreshSdrNetwork() } })
         endpointPicker = Spinner(this)
         root.addView(endpointPicker)
-        root.addView(Button(this).apply { text = "Open selected SDR site"; setOnClickListener { openSelectedEndpoint() } })
+        agentTokenInput = EditText(this).apply {
+            hint = "Selected SDR agent token"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSingleLine = true
+        }
+        root.addView(agentTokenInput)
+        root.addView(Button(this).apply { text = "Send remote RF PING"; setOnClickListener { pingSelectedEndpoint() } })
+        root.addView(Button(this).apply { text = "Open selected URL (if it has a web UI)"; setOnClickListener { openSelectedEndpoint() } })
         gatewayUrl = EditText(this).apply { hint = "Session gateway URL (HTTPS)"; isSingleLine = true }
         root.addView(gatewayUrl)
         visibilityPicker = Spinner(this).apply {
@@ -272,6 +280,54 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) {
                 runOnUiThread { status.text = "Registry connection failed: ${e.message}" }
+            }
+        }
+    }
+
+    private fun pingSelectedEndpoint() {
+        val index = endpointPicker.selectedItemPosition
+        val base = endpointUrls.getOrNull(index)?.trim()?.trimEnd('/')
+        val token = agentTokenInput.text.toString()
+        val sf = sfInput.text.toString().toIntOrNull()
+        val uri = android.net.Uri.parse(base ?: "")
+        if (uri.scheme != "https" || uri.host.isNullOrBlank()) {
+            status.text = "Select a valid HTTPS SDR agent endpoint"
+            return
+        }
+        if (token.isBlank()) {
+            status.text = "Enter the selected site's SDR agent token"
+            return
+        }
+        if (sf == null || sf !in 8..12) {
+            status.text = "Choose spreading factor 8 through 12"
+            return
+        }
+        status.text = "Sending authenticated remote RF PING…"
+        thread {
+            try {
+                val connection = (URL("$base/v1/radio/tests/ping").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10000
+                    readTimeout = 40000
+                    doOutput = true
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "application/json")
+                }
+                connection.outputStream.use {
+                    it.write(JSONObject().put("sf", sf).put("timeout_s", 6.0).toString().toByteArray(Charsets.UTF_8))
+                }
+                val code = connection.responseCode
+                val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() } ?: "{}"
+                connection.disconnect()
+                if (code !in 200..299) throw IllegalStateException("SDR agent HTTP $code: $response")
+                val result = JSONObject(response).optJSONObject("rf_result") ?: JSONObject(response)
+                runOnUiThread {
+                    status.text = "Remote RF result: " + result.toString()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "Remote RF PING failed: ${e.message}" }
             }
         }
     }
