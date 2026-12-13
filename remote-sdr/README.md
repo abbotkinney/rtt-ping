@@ -24,6 +24,13 @@ Put it behind TLS before exposing it beyond localhost. The registry bearer
 token is required for endpoint reads and writes. The Android client uses it
 only to retrieve the private endpoint catalog.
 
+For a persistent Linux host, copy `remote-sdr/registry.env.example` to
+`/etc/rtt-ping/registry.env`, generate a unique registry token, and set the
+database path to `/var/lib/rtt-ping/registry.sqlite3`. Install
+`remote-sdr/rtt-ping-registry.service` into `/etc/systemd/system/` and enable
+it. The unit binds to localhost; use a TLS reverse proxy for external access.
+Back up the SQLite database regularly.
+
 ## 2. Run a site agent
 
 Install both the site API dependencies and RF engine dependencies on the SDR
@@ -140,7 +147,7 @@ python rf-engine/rtt_ping.py --rtl HOST:PORT --fs 250000 --freq HZ \
   --node NODE --key /etc/rtt-ping/site.key --respond
 ```
 
-The agent unit is `remote-sdr/rtt-ping-agent.service`; the responder unit is `remote-sdr/rtt-ping-responder.service`. Copy
+The registry, agent and responder units are `remote-sdr/rtt-ping-registry.service`, `remote-sdr/rtt-ping-agent.service` and `remote-sdr/rtt-ping-responder.service`. Copy
 `remote-sdr/site.env.example` to `/etc/rtt-ping/site.env`, set the site's
 fixed values, provision the key securely, install the unit under
 `/etc/systemd/system/`, and enable it only at an authorized site. Do not
@@ -170,7 +177,7 @@ Site agent (separate per-site bearer token):
 
 ## Current limitations
 
-- Registry storage uses SQLite; configure and back up `RTTPING_REGISTRY_DB` for durable deployments.
+- Registry storage uses SQLite; configure and back up `RTTPING_REGISTRY_DB` for durable deployments. A systemd unit and environment template are included.
 - Automatic site heartbeats are supported when registry URL, token and endpoint ID are configured on the agent.
 - IQ streaming is bounded raw RTL-TCP CU8 capture only; IQ decoding, DSP visualization, long-lived sessions and remote TX IQ streams are not implemented.
 - The site agent does not yet manage responder lifecycle; use the provided
