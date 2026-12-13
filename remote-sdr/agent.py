@@ -93,7 +93,8 @@ _heartbeat_task: asyncio.Task | None = None
 async def _heartbeat_loop():
     while True:
         cfg = config()
-        if cfg["registry_url"] and cfg["registry_token"] and cfg["registry_endpoint_id"]:
+        if (cfg["registry_url"].startswith("https://") and cfg["registry_token"]
+                and cfg["registry_endpoint_id"]):
             payload = {
                 "health": "online" if cfg["rtl"] and cfg["freq_hz"] else "degraded",
                 "rx_clients": 0,
