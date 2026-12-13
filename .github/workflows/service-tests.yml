@@ -1,0 +1,16 @@
+name: Session service tests
+on:
+  push:
+    paths: ["ephemeral-links/**", ".github/workflows/service-tests.yml"]
+  pull_request:
+    paths: ["ephemeral-links/**", ".github/workflows/service-tests.yml"]
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r ephemeral-links/requirements.txt
+      - run: PYTHONPATH=ephemeral-links pytest -q ephemeral-links/tests
