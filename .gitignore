@@ -1,0 +1,27 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# RF secrets, replay state and captures
+lweb.key
+*.key
+*_state.json
+*.rx
+*.cs8
+*.cu8
+*.iq
+*.wav
+*.tmp
+
+# Local ephemeral session database
+ephemeral-links/sessions.sqlite3
