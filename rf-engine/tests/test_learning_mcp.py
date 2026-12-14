@@ -36,3 +36,16 @@ def test_invalid_provenance_is_rejected(tmp_path, monkeypatch):
         pass
     else:
         raise AssertionError("unknown provenance must not be accepted")
+
+
+def test_synthetic_phy_round_trip_through_authenticated_decoder(tmp_path):
+    key = os.urandom(32)
+    tx = rf.Mac(key, str(tmp_path / "tx.json"), 1)
+    rx = rf.Mac(key, str(tmp_path / "rx.json"), 2)
+    payload = bytes([1, 0xA5, 0x5A, 0xC3])
+    frame = tx.seal(payload)
+    iq = rf.modulate(frame, 8)
+    decoded = rf.decode_stream(iq, rx.accept)
+    assert len(decoded) == 1
+    assert decoded[0]["status"] == "ok"
+    assert decoded[0]["payload"] == payload.hex()
