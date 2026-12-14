@@ -1,51 +1,48 @@
-import base64, os, sys
+import os,sys
 from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT.parent))
+ROOT=Path(__file__).resolve().parents[1]; sys.path.insert(0,str(ROOT)); sys.path.insert(0,str(ROOT.parent))
 import level1_rf_daemon as rf
-from learning_mcp.evidence import store_artifact
-
-
+from learning_mcp.challenge import run_round_trip
 def test_current_phy_modulation_is_deterministic():
-    frame = bytes(range(rf.FRAME_LEN))
-    a = rf.modulate(frame, 8)
-    b = rf.modulate(frame, 8)
-    assert a.dtype == b.dtype
-    assert (a == b).all()
-    assert len(a) == 8 * (1 << 8) + 2 * (1 << 8) + (1 << 8) + rf.n_symbols(8) * (1 << 8)
-
-
-def test_evidence_keeps_synthetic_provenance(tmp_path, monkeypatch):
-    monkeypatch.setenv("RTTPING_CORPUS", str(tmp_path))
-    import learning_mcp.evidence as evidence
-    monkeypatch.setattr(evidence, "ROOT", tmp_path)
-    rec = evidence.store_artifact("baseband_iq", "synthetic", {"sample_rate_hz": rf.BW}, b"test")
-    assert rec["origin"] == "synthetic"
-    assert rec["sha256"]
-    assert (tmp_path / rec["data_file"]).read_bytes() == b"test"
-
-
-def test_invalid_provenance_is_rejected(tmp_path, monkeypatch):
-    import learning_mcp.evidence as evidence
-    monkeypatch.setattr(evidence, "ROOT", tmp_path)
-    try:
-        evidence.store_artifact("iq", "official", {}, b"x")
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("unknown provenance must not be accepted")
-
-
-def test_synthetic_phy_round_trip_through_authenticated_decoder(tmp_path):
-    key = os.urandom(32)
-    tx = rf.Mac(key, str(tmp_path / "tx.json"), 1)
-    rx = rf.Mac(key, str(tmp_path / "rx.json"), 2)
-    payload = bytes([1, 0xA5, 0x5A, 0xC3])
-    frame = tx.seal(payload)
-    iq = rf.modulate(frame, 8)
-    decoded = rf.decode_stream(iq, rx.accept)
-    assert len(decoded) == 1
-    assert decoded[0]["status"] == "ok"
-    assert decoded[0]["payload"] == payload.hex()
+    frame=bytes(range(rf.FRAME_LEN)); a=rf.modulate(frame,8); b=rf.modulate(frame,8)
+    assert a.dtype==b.dtype and (a==b).all()
+    assert len(a)==8*(1<<8)+2*(1<<8)+(1<<8)+rf.n_symbols(8)*(1<<8)
+def test_evidence_provenance_and_integrity(tmp_path,monkeypatch):
+    import learning_mcp.evidence as ev
+    monkeypatch.setattr(ev,"ROOT",tmp_path)
+    rec=ev.store_artifact("iq","synthetic",{"sample_rate_hz":rf.BW},b"test")
+    assert rec["origin"]=="synthetic" and ev.verify_artifact(rec["artifact_id"])["payload_valid"]
+    (tmp_path/rec["data_file"]).write_bytes(b"tampered")
+    assert ev.verify_artifact(rec["artifact_id"])["payload_valid"] is False
+def test_invalid_provenance_rejected(tmp_path,monkeypatch):
+    import learning_mcp.evidence as ev
+    monkeypatch.setattr(ev,"ROOT",tmp_path)
+    try: ev.store_artifact("iq","official",{},b"x")
+    except ValueError: pass
+    else: raise AssertionError("unknown provenance accepted")
+def test_evidence_listing_filters(tmp_path,monkeypatch):
+    import learning_mcp.evidence as ev
+    monkeypatch.setattr(ev,"ROOT",tmp_path)
+    rec=ev.store_artifact("iq_capture","captured",{},b"raw")
+    assert ev.list_artifacts(origin="captured")[0]["artifact_id"]==rec["artifact_id"]
+def test_existing_phy_round_trip():
+    import tempfile
+    key=os.urandom(32)
+    with tempfile.TemporaryDirectory() as d:
+        tx=rf.Mac(key,os.path.join(d,"tx"),1); rx=rf.Mac(key,os.path.join(d,"rx"),2)
+        payload=bytes([1,0xa5,0x5a,0xc3]); frame=tx.seal(payload)
+        decoded=rf.decode_stream(rf.modulate(frame,8),rx.accept)
+        assert len(decoded)==1 and decoded[0]["status"]=="ok" and decoded[0]["payload"]==payload.hex()
+def test_challenge_loop_records_authenticated_round_trip(tmp_path,monkeypatch):
+    import learning_mcp.evidence as ev
+    monkeypatch.setattr(ev,"ROOT",tmp_path)
+    result=run_round_trip(seed=19)
+    assert result["passed"] and result["recovered_payload_hex"]=="01a55ac3"
+    assert result["evidence"]["origin"]=="synthetic"
+    assert ev.verify_artifact(result["evidence"]["artifact_id"])["payload_valid"]
+def test_challenge_seed_reproducible(tmp_path,monkeypatch):
+    import learning_mcp.evidence as ev
+    monkeypatch.setattr(ev,"ROOT",tmp_path)
+    a=run_round_trip(seed=23); b=run_round_trip(seed=23)
+    assert a["passed"] and b["passed"]
+    assert a["recovered_payload_hex"]==b["recovered_payload_hex"]
