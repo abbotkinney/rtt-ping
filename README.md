@@ -48,3 +48,8 @@ The default frequency in the original script is a software setting, not authoriz
 Implemented in source: Android controller scaffold, paired-device SPP control, HTTPS-only SDR WebView, authenticated multi-site discovery and capability inspection, remote RF PING, bounded IQ capture with CU8 file storage and sample diagnostics, SQLite-persistent registry, automatic site heartbeats, authenticated site-agent APIs, operator-gated RF transmit, registry, site-agent and responder systemd units, temporary token service, owner-authenticated session publish/revoke, SSE fan-out, protocol documentation and CI workflows.
 
 Not yet complete: IQ decoding/DSP visualization (waterfall), long-lived continuous IQ sessions, registry high-availability/automated backup, on-device Python runtime/daemon supervision, direct USB SDR drivers, real RF tests through configured remote sites, internet deployment, persistent distributed event streaming, rate limiting, end-to-end hardware tests and a signed release APK. CI workflows must run successfully before treating the build as verified.
+
+
+## Paired learning MCPs
+
+The optional learning MCPs live in [rf-engine/learning_mcp](rf-engine/learning_mcp/README.md). They expose separate encoding and recognition/decoding servers while sharing the canonical RF engine and a provenance-aware evidence corpus. They do not introduce a second PHY or change the existing frame format. Install their optional MCP dependency with `python -m pip install -r rf-engine/learning_mcp/requirements.txt`. The encoder produces software-generated complex64 baseband IQ; the decoder accepts supported baseband IQ and authenticates frames only when supplied the matching key. Synthetic artifacts are explicitly marked and are not hardware captures.
