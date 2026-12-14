@@ -53,3 +53,8 @@ Not yet complete: general-purpose IQ classification beyond this project's PHY, d
 ## Paired learning MCPs
 
 The optional learning MCPs live in [rf-engine/learning_mcp](rf-engine/learning_mcp/README.md). They expose separate encoding and recognition/decoding servers while sharing the canonical RF engine and a provenance-aware evidence corpus. They do not introduce a second PHY or change the existing frame format. Install their optional MCP dependency with `python -m pip install -r rf-engine/learning_mcp/requirements.txt`. The encoder produces software-generated complex64 baseband IQ; the decoder accepts supported baseband IQ and authenticates frames only when supplied the matching key. Synthetic artifacts are explicitly marked and are not hardware captures.
+
+
+### Chirp Discovery
+
+The optional `rf-engine/learning_mcp/discovery.py` service searches complex baseband IQ for candidate quadratic up/down chirps across SF5-SF14. It preserves observations in the shared evidence corpus and separates waveform resemblance from protocol identity. It does not change the canonical PHY or frame format; an RTT-Ping identification still requires successful canonical decode and MAC authentication. See [the learning MCP guide](rf-engine/learning_mcp/README.md).
