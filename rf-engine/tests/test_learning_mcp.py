@@ -55,3 +55,17 @@ def test_benchmark_matrix_records_sweep_results(tmp_path,monkeypatch):
     assert result["simulation_only"] and result["total_trials"]==1
     assert result["results"][0]["passed"]==1
     assert len(ev.list_artifacts(kind="round_trip_challenge"))==1
+
+def test_capture_intake_preserves_original_and_derives_decoder_iq(tmp_path,monkeypatch):
+    import base64
+    import learning_mcp.evidence as ev
+    from learning_mcp.capture import ingest_capture
+    monkeypatch.setattr(ev,"ROOT",tmp_path)
+    raw=bytes([128,128])*4096
+    result=ingest_capture(base64.b64encode(raw).decode(),"cu8",250000,center_frequency_hz=903900000.0)
+    assert result["decoder_ready"] is True
+    assert result["normalized_sample_rate_hz"]==rf.BW
+    assert result["captured_evidence"]["origin"]=="captured"
+    assert result["derived_evidence"]["origin"]=="derived"
+    assert ev.verify_artifact(result["captured_evidence"]["artifact_id"])["payload_valid"]
+    assert ev.verify_artifact(result["derived_evidence"]["artifact_id"])["payload_valid"]
