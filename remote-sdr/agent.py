@@ -140,16 +140,17 @@ def healthz():
 @app.get("/v1/radio/capabilities")
 def capabilities(authorization: str | None = Header(default=None)):
     cfg = require_agent_token(authorization)
-    configured = bool(cfg["rtl"] and cfg["freq_hz"] and cfg["key_file"])
+    receive_configured = bool(cfg["rtl"] and cfg["freq_hz"] and cfg["sample_rate"] > 0)
+    ping_configured = receive_configured and bool(cfg["key_file"])
     return {
-        "rx": configured,
+        "rx": receive_configured,
         "tx": cfg["allow_tx"],
-        "iq_stream": False,
-        "chirp_ping": configured and cfg["allow_tx"],
-        "modulations": ["RTT-Ping-Chirp"] if configured else [],
-        "frequencies_hz": [cfg["freq_hz"]] if configured else [],
-        "sample_rates_hz": [cfg["sample_rate"]] if configured else [],
-        "bandwidths_hz": [125000] if configured else [],
+        "iq_stream": receive_configured,
+        "chirp_ping": ping_configured and cfg["allow_tx"],
+        "modulations": ["RTT-Ping-Chirp"] if ping_configured else [],
+        "frequencies_hz": [cfg["freq_hz"]] if receive_configured else [],
+        "sample_rates_hz": [cfg["sample_rate"]] if receive_configured else [],
+        "bandwidths_hz": [125000] if receive_configured else [],
         "tx_authorized": cfg["allow_tx"],
     }
 

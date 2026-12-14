@@ -28,6 +28,15 @@ def test_capabilities_require_auth(monkeypatch, tmp_path):
     assert response.status_code == 200
     assert response.json()["rx"] is True
     assert response.json()["tx"] is False
+    assert response.json()["iq_stream"] is True
+
+
+def test_iq_stream_capability_requires_receive_configuration(monkeypatch, tmp_path):
+    configure(monkeypatch, tmp_path)
+    monkeypatch.setenv("RTTPING_RTL", "")
+    response = client.get("/v1/radio/capabilities", headers=auth())
+    assert response.status_code == 200
+    assert response.json()["rx"] is False
     assert response.json()["iq_stream"] is False
 
 
