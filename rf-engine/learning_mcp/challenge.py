@@ -35,6 +35,46 @@ def run_round_trip(payload_hex="01a55ac3",spreading_factor=8,snr_db=20.0,cfo_bin
     rec=store_artifact("round_trip_challenge","synthetic",{"payload_hex":payload.hex(),"frame_hex":frame.hex(),"spreading_factor":spreading_factor,"sample_rate_hz":rf.BW,"sample_format":"complex64_le","sample_count":int(len(iq)),"snr_db":snr_db,"cfo_bins":cfo_bins,"seed":seed,"encoder":"level1_rf_daemon.py:modulate","decoder":"level1_rf_daemon.py:decode_stream","accepted_frame_count":len(accepted),"recovered_payload_hex":recovered,"round_trip_passed":passed,"provenance_note":"Synthetic software channel; not an RF capture."},raw)
     return {"passed":passed,"expected_payload_hex":payload.hex(),"recovered_payload_hex":recovered,"candidate_count":len(events),"accepted_frame_count":len(accepted),"evidence":evidence_summary(rec)}
 @mcp.tool()
+def benchmark_matrix(spreading_factors: list[int] = [8, 10, 12],
+                     snr_points_db: list[float] = [20.0, 10.0, 0.0],
+                     cfo_bins: float = 0.0, trials_per_point: int = 2,
+                     seed: int = 100) -> dict:
+    """Measure authenticated round-trip success across SF/SNR points using synthetic IQ.
+
+    Limits the matrix to 60 trials. Results are empirical for this simulator and PHY,
+    not a claim about field performance or arbitrary chirp protocols.
+    """
+    if not spreading_factors or any(sf not in (8, 9, 10, 11, 12) for sf in spreading_factors):
+        raise ValueError("spreading_factors must contain SF8 through SF12")
+    if not snr_points_db or any(not -5 <= value <= 50 for value in snr_points_db):
+        raise ValueError("snr_points_db values must be between -5 and 50")
+    if not 1 <= trials_per_point <= 10:
+        raise ValueError("trials_per_point must be between 1 and 10")
+    total = len(set(spreading_factors)) * len(set(snr_points_db)) * trials_per_point
+    if total > 60:
+        raise ValueError("benchmark matrix is limited to 60 trials")
+    if not -64 <= cfo_bins <= 64:
+        raise ValueError("cfo_bins must be between -64 and 64")
+    rows = []
+    index = 0
+    for sf in sorted(set(spreading_factors)):
+        for snr in sorted(set(snr_points_db), reverse=True):
+            passed = 0
+            artifact_ids = []
+            for trial in range(trials_per_point):
+                result = run_round_trip(spreading_factor=sf, snr_db=snr,
+                                        cfo_bins=cfo_bins, seed=seed + index)
+                index += 1
+                passed += int(result["passed"])
+                artifact_ids.append(result["evidence"]["artifact_id"])
+            rows.append({"spreading_factor": sf, "snr_db": snr,
+                         "trials": trials_per_point, "passed": passed,
+                         "success_rate": passed / trials_per_point,
+                         "evidence_ids": artifact_ids})
+    return {"simulation_only": True, "total_trials": index, "results": rows,
+            "interpretation": "Success rates describe this deterministic synthetic test channel and current RTT-Ping PHY only."}
+
+@mcp.tool()
 def search_evidence(kind="",origin="",limit=50):
     """List evidence manifests filtered by kind and/or provenance."""
     return list_artifacts(kind,origin,limit)
