@@ -25,3 +25,4 @@ lweb.key
 
 # Local ephemeral session database
 ephemeral-links/sessions.sqlite3
+\n# Local learning evidence corpus (IQ payloads and manifests)\nlearning-corpus/\n
