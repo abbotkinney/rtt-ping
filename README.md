@@ -47,7 +47,7 @@ The default frequency in the original script is a software setting, not authoriz
 
 Implemented in source: Android controller scaffold, paired-device SPP control, HTTPS-only SDR WebView, authenticated multi-site discovery and capability inspection, remote RF PING, bounded IQ capture with CU8 file storage and sample diagnostics, SQLite-persistent registry, automatic site heartbeats, authenticated site-agent APIs, operator-gated RF transmit, registry, site-agent and responder systemd units, temporary token service, owner-authenticated session publish/revoke, SSE fan-out, protocol documentation and CI workflows.
 
-Not yet complete: IQ decoding/DSP visualization (waterfall), long-lived continuous IQ sessions, registry high-availability/automated backup, on-device Python runtime/daemon supervision, direct USB SDR drivers, real RF tests through configured remote sites, internet deployment, persistent distributed event streaming, rate limiting, end-to-end hardware tests and a signed release APK. CI workflows must run successfully before treating the build as verified.
+Not yet complete: general-purpose IQ classification beyond this project's PHY, decoding of arbitrary sample rates and unrelated chirp protocols, DSP visualization (waterfall), long-lived continuous IQ sessions, registry high-availability/automated backup, on-device Python runtime/daemon supervision, direct USB SDR drivers, real RF tests through configured remote sites, internet deployment, persistent distributed event streaming, rate limiting, end-to-end hardware tests and a signed release APK. CI workflows must run successfully before treating the build as verified.
 
 
 ## Paired learning MCPs
