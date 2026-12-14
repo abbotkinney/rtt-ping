@@ -46,3 +46,12 @@ def test_challenge_seed_reproducible(tmp_path,monkeypatch):
     a=run_round_trip(seed=23); b=run_round_trip(seed=23)
     assert a["passed"] and b["passed"]
     assert a["recovered_payload_hex"]==b["recovered_payload_hex"]
+
+def test_benchmark_matrix_records_sweep_results(tmp_path,monkeypatch):
+    import learning_mcp.evidence as ev
+    from learning_mcp.challenge import benchmark_matrix
+    monkeypatch.setattr(ev,"ROOT",tmp_path)
+    result=benchmark_matrix(spreading_factors=[8],snr_points_db=[20.0],trials_per_point=1,seed=91)
+    assert result["simulation_only"] and result["total_trials"]==1
+    assert result["results"][0]["passed"]==1
+    assert len(ev.list_artifacts(kind="round_trip_challenge"))==1
