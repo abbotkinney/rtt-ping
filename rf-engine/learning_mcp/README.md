@@ -33,3 +33,16 @@ python -m learning_mcp.challenge
 ```
 
 Run offline tests: `PYTHONPATH=rf-engine pytest -q rf-engine/tests`.
+
+
+## Protocol-agnostic Chirp Discovery
+
+The optional discovery server is `python -m learning_mcp.discovery`. It accepts complex64 little-endian baseband IQ with an explicit sample rate, tests power-of-two quadratic up/down chirp references (SF5-SF14), and records candidate measurements in the shared evidence corpus. It reports dechirped spectral concentration, peak-to-median power, dominant-bin consistency and a rough periodogram occupied-bandwidth estimate.
+
+**Discovery is not decoding.** The detector never labels a signal as LoRa or RTT-Ping. A template resemblance is only a waveform hypothesis; an RTT-Ping match still requires the canonical PHY decoder and successful MAC authentication. Scores are heuristic, not probabilities. Input provenance is caller-declared and not independently hardware-verified. The detector currently expects centered complex baseband IQ at the stated sample rate; it does not tune, translate, resample, demodulate unrelated protocols or recover arbitrary binary payloads.
+
+Run it alongside the existing servers with:
+
+```sh
+python -m learning_mcp.discovery
+```
