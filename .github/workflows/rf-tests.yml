@@ -13,5 +13,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r rf-engine/requirements.txt pytest
+      - run: pip install -r rf-engine/requirements.txt -r rf-engine/learning_mcp/requirements.txt pytest
       - run: PYTHONPATH=rf-engine pytest -q rf-engine/tests
